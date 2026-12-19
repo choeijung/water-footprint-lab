@@ -209,3 +209,72 @@ byId("product-select").addEventListener("change", showProduct);
 byId("quantity").addEventListener("input", showProduct);
 loadFoods();
 loadProducts();
+const scenarioColumns = ["scenario", "direct_m3_day", "power_kwh_day", "water_l_kwh"];
+
+function scenarioNumber(raw, label) {
+  if (raw === "") throw new Error(label + " 값이 비어 있습니다.");
+  const value = coefficient(raw, label);
+  if (value === null) throw new Error(label + " 값이 비어 있습니다.");
+  return value;
+}
+
+async function loadScenarios() {
+  const status = byId("scenario-load");
+  const table = byId("scenario-table");
+  const chart = byId("scenario-chart");
+  try {
+    const raw = await readTable("./data/scenarios.csv", scenarioColumns);
+    const items = raw.map((row, idx) => {
+      const name = row["scenario"] || `${idx + 1}번째 행`;
+      const D = scenarioNumber(row["direct_m3_day"], `${name} direct_m3_day`);
+      const E = scenarioNumber(row["power_kwh_day"], `${name} power_kwh_day`);
+      const c = scenarioNumber(row["water_l_kwh"], `${name} water_l_kwh`);
+      const I = (E * c) / 1000;
+      const T = D + I;
+      return { name, D, E, c, I, T };
+    });
+
+    const tbody = byId("scenario-tbody");
+    tbody.replaceChildren(...items.map(item => {
+      const tr = document.createElement("tr");
+      tr.style.borderBottom = "1px solid #eee";
+      tr.innerHTML = `
+        <td style="text-align: left; padding: 8px; font-weight: bold;">${item.name}</td>
+        <td style="padding: 8px;">${litres.format(item.D)}</td>
+        <td style="padding: 8px;">${litres.format(item.I)}</td>
+        <td style="padding: 8px; font-weight: bold;">${litres.format(item.T)}</td>
+      `;
+      return tr;
+    }));
+
+    const maxT = Math.max(...items.map(item => item.T), 1);
+    const bars = byId("scenario-bars");
+    bars.replaceChildren(...items.map(item => {
+      const dPct = (item.D / maxT) * 100;
+      const iPct = (item.I / maxT) * 100;
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-size:0.9rem;margin-bottom:4px;">
+          <strong>${item.name}</strong>
+          <span>합계 ${litres.format(item.T)} m³/일 (D: ${litres.format(item.D)}, I: ${litres.format(item.I)})</span>
+        </div>
+        <div style="display:flex;height:28px;background:#f0f0f0;border-radius:4px;overflow:hidden;">
+          <div style="width:${dPct}%;background:#193f37;" title="직접 소비 D: ${litres.format(item.D)}"></div>
+          <div style="width:${iPct}%;background:#4a90e2;" title="간접 소비 I: ${litres.format(item.I)}"></div>
+        </div>
+      `;
+      return wrap;
+    }));
+
+    table.hidden = false;
+    chart.hidden = false;
+    status.hidden = true;
+  } catch (error) {
+    table.hidden = true;
+    chart.hidden = true;
+    status.hidden = false;
+    put("scenario-load", "시나리오 CSV 오류: " + error.message);
+  }
+}
+
+loadScenarios();
